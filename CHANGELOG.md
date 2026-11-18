@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format is based on 
 ### Added
 
 - A `LICENSE` file with the MIT license text. The package already said MIT; now the license itself ships with it, in the npm package and the Claude Desktop installer.
+- **`list_category_products`** lists a category's products a page at a time (`categoryId` from `get_categories`, `from`, `limit` up to 100, `language`). It returns `total`, `nextFrom` and, per product, `uid`, `migrosId`, `migrosOnlineId`, `name`, `brand`, `versioning`, `quantity`, `price` (CHF), `gtins`, `availability` and `url`, so the whole catalogue can be walked. It uses the category search of the migros.ch category pages, which covers the in-store catalogue; online-only "Partner" products are not in it.
+- **`get_stock` checks several stores at once** with `storeIds` (up to 50 costCenterIds), one request to Migros per 10 stores (Migros takes no more than 10 at once). The answer then lists `stores: [{ storeId, inStock, stock }]`, with `stock: null` for a store that has no figure for the product. A single `storeId` gives the same answer as before.
 
 ## [0.5.1] - 2026-11-08
 

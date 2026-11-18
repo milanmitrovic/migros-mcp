@@ -8,6 +8,7 @@ import {
   SearchProductsSchema,
   GetProductDetailsSchema,
   GetStockSchema,
+  ListCategoryProductsSchema,
   SearchStoresSchema,
   GetPromotionsSchema,
   SearchRecipesSchema,
@@ -29,6 +30,7 @@ import {
   getProductDetails,
   getStock,
   getCategories,
+  listCategoryProducts,
   searchStores,
   getPromotions,
   searchRecipes,
@@ -70,12 +72,16 @@ register(server, "get_product_details",
   GetProductDetailsSchema.shape, ({ productIds }) => getProductDetails(productIds));
 
 register(server, "get_stock",
-  "Check product stock at a specific Migros store. Use search_products and search_stores first to get the IDs. Stock is approximate and updated once a day.",
-  GetStockSchema.shape, ({ productId, storeId }) => getStock(productId, storeId));
+  "Check product stock at a Migros store (storeId) or at several stores in one call (storeIds). Use search_products and search_stores first to get the IDs. Stock is approximate and updated once a day.",
+  GetStockSchema.shape, (args) => getStock(args));
 
 register(server, "get_categories",
   "List all Migros product categories",
   {}, () => getCategories());
+
+register(server, "list_category_products",
+  "List the products in a Migros category (and its subcategories), a page at a time, with uid, migrosId, name and price. Use get_categories for the category ids. Page with from and limit (at most 100) until nextFrom is null. Lists the in-store catalogue: online-only 'Partner' products are not included.",
+  ListCategoryProductsSchema.shape, (args) => listCategoryProducts(args));
 
 register(server, "search_stores",
   "Find Migros stores by location (city name, zip code, etc.). Returns store details including address and opening hours.",

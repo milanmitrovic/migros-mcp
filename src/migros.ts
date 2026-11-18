@@ -1,6 +1,8 @@
 import { MigrosAPI } from "migros-api-wrapper";
 import { getOnlineCards, mergeSearchResults, searchOnline, type SearchResult } from "./online.js";
 import { fetchCategories } from "./categories.js";
+import { catalogProducts, checkCategoryId, fetchCategoryPage, getStoreCards, type CatalogProduct } from "./catalog.js";
+import { stockByStore, storeChunks, type StoreStock } from "./stock.js";
 import {
   checkRecipeId,
   fetchMigustoRecipe,
@@ -114,21 +116,49 @@ export async function getProductDetails(
   });
 }
 
+/**
+ * Stock of one product at one or more stores (costCenterIds), one request
+ * per 10 stores. A store without a stock figure for the product comes back
+ * with stock null.
+ */
 export async function getStock(
   productId: string,
-  storeId: string
-): Promise<{ catalogItemId: string; stock: number | null }> {
+  storeIds: string[]
+): Promise<{ catalogItemId: string; stores: StoreStock[] }> {
   return withToken(async (token) => {
-    const result = await migros.products.productStock.getProductSupply(
-      { pids: productId, costCenterIds: storeId } as any,
-      token
+    const results = await Promise.all(
+      storeChunks(storeIds).map((chunk) =>
+        migros.products.productStock.getProductSupply(
+          { pids: productId, costCenterIds: chunk.join(",") } as any,
+          token
+        )
+      )
     );
-    const avail = (result?.availabilities as Array<{ id: string; stock: number }>) ?? [];
-    const match = avail.find((a) => a.id === storeId);
+    const availabilities = results.flatMap((r) => (Array.isArray(r?.availabilities) ? r.availabilities : []));
+    const catalogItemId = results.find((r) => r?.catalogItemId !== undefined)?.catalogItemId;
     return {
-      catalogItemId: result?.catalogItemId ?? productId,
-      stock: match?.stock ?? null,
+      catalogItemId: catalogItemId !== undefined ? String(catalogItemId) : productId,
+      stores: stockByStore(storeIds, availabilities),
     };
+  });
+}
+
+/**
+ * One page of a category's products (in-store catalogue), with name and
+ * migrosId from the product cards. If the cards call fails, the uids still
+ * come back.
+ */
+export async function listCategoryProducts(
+  categoryId: string,
+  from: number,
+  limit: number,
+  language: string
+): Promise<{ total: number; products: CatalogProduct[] }> {
+  const id = checkCategoryId(categoryId); // before any request, so a bad id costs nothing
+  return withToken(async (token) => {
+    const page = await fetchCategoryPage(id, { from, limit, language }, token);
+    const cards = page.uids.length > 0 ? await getStoreCards(page.uids, token, language).catch(() => [] as unknown[]) : [];
+    return { total: page.total, products: catalogProducts(page.uids, cards) };
   });
 }
 

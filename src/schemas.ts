@@ -25,7 +25,27 @@ export const SearchStoresSchema = z.object({
 
 export const GetStockSchema = z.object({
   productId: z.string().describe("Product UID to check stock for. Get this from search_products."),
-  storeId: z.string().describe("Store ID (costCenterId) to check stock at. Get this from search_stores."),
+  storeId: z
+    .string()
+    .optional()
+    .describe("Store ID (costCenterId) to check stock at. Get this from search_stores. Give storeId or storeIds."),
+  storeIds: z
+    .array(z.string())
+    .min(1)
+    .max(50)
+    .optional()
+    .describe("Several store IDs (costCenterIds) to check in one call, up to 50. The answer then lists each store."),
+});
+
+export const ListCategoryProductsSchema = z.object({
+  categoryId: z.string().describe("Numeric category id from get_categories (e.g. '7494735'). Subcategories are included."),
+  from: z.number().int().min(0).optional().default(0).describe("0-based offset for paging. Default: 0."),
+  limit: z.number().int().min(1).max(100).optional().default(100).describe("Products per page, at most 100. Default: 100."),
+  language: z
+    .string()
+    .optional()
+    .default("de")
+    .describe("Language for names (de, fr, it, en). Default: de"),
 });
 
 export const GetPromotionsSchema = z.object({

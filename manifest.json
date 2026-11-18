@@ -58,8 +58,9 @@
   "tools": [
     { "name": "search_products", "description": "Search Migros products by name or keyword, including products sold only online" },
     { "name": "get_product_details", "description": "Get full product info: nutrition, ingredients, allergens, price" },
-    { "name": "get_stock", "description": "Check product availability at a specific store" },
+    { "name": "get_stock", "description": "Check product availability at one or several stores" },
     { "name": "get_categories", "description": "List all product categories" },
+    { "name": "list_category_products", "description": "List a category's products page by page (uid, migrosId, name, price)" },
     { "name": "search_stores", "description": "Find Migros stores by location with hours" },
     { "name": "get_promotions", "description": "Browse current promotions and deals" },
     { "name": "search_recipes", "description": "Search Migusto (Migros' recipe site) by query and/or ingredients (de/fr/it)" },

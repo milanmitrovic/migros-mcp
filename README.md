@@ -153,8 +153,9 @@ These are what Claude calls behind the scenes. You don't need them to use it.
 |---|---|
 | `search_products` | Search products by name or keyword, including ones sold only online (such as "Partner" products). |
 | `get_product_details` | Nutrition, ingredients, allergens, price and ratings. Online-only products also get their online price and a Partner flag. |
-| `get_stock` | Whether a product is in stock at a given store. Updated once a day. |
+| `get_stock` | Whether a product is in stock at a given store, or at several stores in one call (`storeIds`, up to 50). Updated once a day. |
 | `get_categories` | All Migros product categories. |
+| `list_category_products` | A category's products (subcategories included), up to 100 per page, with uid, migrosId, name, brand, size and price. Page with `from` until `nextFrom` is null. In-store catalogue only, so online-only "Partner" products are not listed. |
 | `search_stores` | Stores near a place, with addresses and opening hours. |
 | `get_promotions` | Current promotions and deals. |
 | `search_recipes` | Search Migusto, Migros' recipe site, by text and/or ingredients. German, French and Italian only. |

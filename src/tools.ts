@@ -9,8 +9,11 @@ import {
   getRecipeDetails as apiGetRecipeDetails,
   getRecipe as apiGetRecipe,
   getOnlineProductCards as apiGetOnlineProductCards,
+  listCategoryProducts as apiListCategoryProducts,
   isMigrosIdList,
 } from "./migros.js";
+import { MAX_CATEGORY_PAGE } from "./catalog.js";
+import { MAX_STORES_PER_CALL, stockAnswer, storeIdsToCheck } from "./stock.js";
 import { uidsNeedingOnlinePrice } from "./online.js";
 import { productIdsFromRecipe, recipeLanguage } from "./recipes.js";
 
@@ -268,28 +271,48 @@ export async function getProductDetails(
   return JSON.stringify(formatted, null, 2);
 }
 
-export async function getStock(
-  productId: string,
-  storeId: string
-): Promise<string> {
-  const result = await apiGetStock(productId, storeId);
-
-  if (result.stock === null) {
-    return JSON.stringify({
-      productId,
-      storeId,
-      inStock: false,
-      message: "Product not available at this store or stock data unavailable.",
-    });
+/**
+ * Stock of one product at one store (storeId: the original answer, kept as
+ * it was) or at several stores (storeIds: one entry per store).
+ */
+export async function getStock(args: { productId: string; storeId?: string; storeIds?: string[] }): Promise<string> {
+  const { productId } = args;
+  const storeIds = storeIdsToCheck(args.storeId, args.storeIds);
+  if (storeIds.length === 0) throw new Error("Give storeId or storeIds (costCenterIds from search_stores).");
+  if (storeIds.length > MAX_STORES_PER_CALL) {
+    throw new Error(`At most ${MAX_STORES_PER_CALL} stores per call, got ${storeIds.length}.`);
   }
 
-  return JSON.stringify({
-    productId,
-    storeId,
-    inStock: result.stock > 0,
-    stock: result.stock,
-    note: "Stock is updated once a day and is approximate.",
-  });
+  const result = await apiGetStock(productId, storeIds);
+  return stockAnswer(productId, result.stores, args.storeIds !== undefined);
+}
+
+/** One page of a category's products, for walking the whole catalogue. */
+export async function listCategoryProducts(args: {
+  categoryId: string;
+  from?: number;
+  limit?: number;
+  language?: string;
+}): Promise<string> {
+  const from = args.from ?? 0;
+  const limit = Math.min(args.limit ?? MAX_CATEGORY_PAGE, MAX_CATEGORY_PAGE);
+  const language = args.language ?? "de";
+  const { total, products } = await apiListCategoryProducts(args.categoryId, from, limit, language);
+  const next = from + products.length;
+  return JSON.stringify(
+    {
+      categoryId: String(args.categoryId).trim(),
+      language,
+      from,
+      limit,
+      total,
+      count: products.length,
+      nextFrom: products.length > 0 && next < total ? next : null,
+      products,
+    },
+    null,
+    2
+  );
 }
 
 export async function getCategories(): Promise<string> {
