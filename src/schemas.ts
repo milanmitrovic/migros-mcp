@@ -46,6 +46,11 @@ export const ListCategoryProductsSchema = z.object({
     .optional()
     .default("de")
     .describe("Language for names (de, fr, it, en). Default: de"),
+  region: z
+    .string()
+    .optional()
+    .default("national")
+    .describe("Migros cooperative region for pricing/assortment (e.g. 'national', 'gmzh', 'gmaa', 'gmbs'). Default: national"),
 });
 
 export const GetPromotionsSchema = z.object({

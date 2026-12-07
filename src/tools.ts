@@ -293,16 +293,19 @@ export async function listCategoryProducts(args: {
   from?: number;
   limit?: number;
   language?: string;
+  region?: string;
 }): Promise<string> {
   const from = args.from ?? 0;
   const limit = Math.min(args.limit ?? MAX_CATEGORY_PAGE, MAX_CATEGORY_PAGE);
   const language = args.language ?? "de";
-  const { total, products } = await apiListCategoryProducts(args.categoryId, from, limit, language);
+  const region = args.region ?? "national";
+  const { total, products } = await apiListCategoryProducts(args.categoryId, from, limit, language, region);
   const next = from + products.length;
   return JSON.stringify(
     {
       categoryId: String(args.categoryId).trim(),
       language,
+      region,
       from,
       limit,
       total,

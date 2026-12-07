@@ -14,8 +14,10 @@ import {
   categorySearchBody,
   categorySearchPath,
   checkCategoryId,
+  checkRegion,
   fetchCategoryPage,
   getStoreCards,
+  resolveImageUrl,
   storeCardsBody,
 } from "../src/catalog.js";
 
@@ -84,6 +86,8 @@ describe("category search request", () => {
       searchAlgorithm: "DEFAULT",
       enabledSponsoredProducts: false,
     });
+    assert.equal(categorySearchBody("de", 0, 100, "GMZH").regionId, "gmzh");
+    assert.throws(() => checkRegion("bad region!"), /Invalid region/);
   });
 });
 
@@ -129,12 +133,14 @@ describe("category search answer", () => {
 });
 
 describe("in-store product cards", () => {
-  it("asks for national in-store cards by numeric uid", () => {
+  it("asks for national or regional in-store cards by numeric uid", () => {
     const body = storeCardsBody(["100005566", "100005135"], new Date("2026-11-18T10:00:00Z"));
     assert.deepEqual(body, {
       offerFilter: { storeType: "OFFLINE", region: "national", ongoingOfferDate: "2026-11-18T00:00:00" },
       productFilter: { uids: [100005566, 100005135] },
     });
+    const regional = storeCardsBody(["100005566"], new Date("2026-11-18T10:00:00Z"), "gmzh");
+    assert.equal((regional.offerFilter as { region: string }).region, "gmzh");
   });
 
   it("makes no request without numeric uids", async () => {
@@ -176,6 +182,38 @@ describe("catalogue products", () => {
       migrosOnlineId: "222716",
       name: "Penne Rigate",
     });
+  });
+
+  it("extracts promoPrice and resolves Rokka {stack} image URLs", () => {
+    const promoCard = {
+      uid: 100231391,
+      migrosId: "263580308800",
+      name: "Zitronen",
+      images: [
+        { cdn: "rokka", url: "https://image.migros.ch/d/{stack}/o-af-1-t.clr-fff/abc/bio-zitronen.jpg" },
+      ],
+      offer: {
+        price: { advertisedValue: 3.7 },
+        promotionPrice: { advertisedValue: 2.95 },
+        quantity: "1kg",
+      },
+      productAvailability: "INSTORE_ONLY",
+      productUrls: "https://www.migros.ch/de/product/263580308800",
+    };
+    assert.deepEqual(catalogProduct("100231391", promoCard), {
+      uid: "100231391",
+      migrosId: "263580308800",
+      name: "Zitronen",
+      quantity: "1kg",
+      price: 3.7,
+      promoPrice: 2.95,
+      availability: "INSTORE_ONLY",
+      url: "https://www.migros.ch/de/product/263580308800",
+      imageUrl: "https://image.migros.ch/d/mo-boxed/v-w-400-h-400/o-af-1-t.clr-fff/abc/bio-zitronen.jpg",
+    });
+    assert.equal(resolveImageUrl([{ url: "//image.migros.ch/d/{stack}/x.jpg" }]),
+      "https://image.migros.ch/d/mo-boxed/v-w-400-h-400/x.jpg");
+    assert.equal(resolveImageUrl([]), undefined);
   });
 
   it("keeps the page order and a bare uid for products without a card", () => {

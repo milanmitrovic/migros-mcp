@@ -17,6 +17,8 @@ import { defaultPost, migrosHeaders, postMigros, type Post } from "./http.js";
 const CARDS_PATH = "/product-display/public/v4/product-cards";
 
 export const MAX_CATEGORY_PAGE = 100;
+export const DEFAULT_REGION = "national";
+export const IMAGE_STACK = "mo-boxed/v-w-400-h-400";
 
 /** Migros category ids are numbers, e.g. 7494735 (from get_categories). */
 export function checkCategoryId(categoryId: string): string {
@@ -25,14 +27,27 @@ export function checkCategoryId(categoryId: string): string {
   return id;
 }
 
+/** Migros cooperative region ids, e.g. "national", "gmzh", "gmaa", "gmbs". */
+export function checkRegion(region?: string): string {
+  const r = (region ?? DEFAULT_REGION).trim().toLowerCase();
+  if (!r) return DEFAULT_REGION;
+  if (!/^[a-z0-9_-]{1,32}$/.test(r)) throw new Error(`Invalid region "${region}": expected e.g. "national" or "gmzh"`);
+  return r;
+}
+
 export function categorySearchPath(categoryId: string): string {
   return `/product-display/public/web/v1/products/category/${checkCategoryId(categoryId)}/search`;
 }
 
 /** Same body the website sends for a category page, without sponsored products. */
-export function categorySearchBody(language: string, from: number, limit: number): Record<string, unknown> {
+export function categorySearchBody(
+  language: string,
+  from: number,
+  limit: number,
+  region: string = DEFAULT_REGION
+): Record<string, unknown> {
   return {
-    regionId: "national",
+    regionId: checkRegion(region),
     language,
     sortFields: [],
     sortOrder: "asc",
@@ -69,41 +84,46 @@ export function categoryPageFromResponse(data: unknown): CategoryPage {
 /** One page of a category. Throws on a non-2xx answer. */
 export async function fetchCategoryPage(
   categoryId: string,
-  opts: { from: number; limit: number; language: string },
+  opts: { from: number; limit: number; language: string; region?: string },
   token: string,
   post: Post = defaultPost
 ): Promise<CategoryPage> {
   const data = await postMigros(
     post,
     categorySearchPath(categoryId),
-    categorySearchBody(opts.language, opts.from, opts.limit),
+    categorySearchBody(opts.language, opts.from, opts.limit, opts.region),
     migrosHeaders(token, opts.language)
   );
   return categoryPageFromResponse(data);
 }
 
-/** Product cards body for the in-store catalogue (national prices). */
-export function storeCardsBody(uids: string[], today: Date = new Date()): Record<string, unknown> {
+/** Product cards body for the in-store catalogue (national or co-op regional prices). */
+export function storeCardsBody(
+  uids: string[],
+  today: Date = new Date(),
+  region: string = DEFAULT_REGION
+): Record<string, unknown> {
   return {
     offerFilter: {
       storeType: "OFFLINE",
-      region: "national",
+      region: checkRegion(region),
       ongoingOfferDate: today.toISOString().split("T")[0] + "T00:00:00",
     },
     productFilter: { uids: uids.map((id) => Number(id)) },
   };
 }
 
-/** In-store product cards (name, brand, migrosId, price). Throws on a non-2xx answer. */
+/** In-store product cards (name, brand, migrosId, price, promo, image). Throws on a non-2xx answer. */
 export async function getStoreCards(
   uids: string[],
   token: string,
   language: string,
-  post: Post = defaultPost
+  post: Post = defaultPost,
+  region: string = DEFAULT_REGION
 ): Promise<unknown[]> {
   const numeric = uids.filter((id) => /^\d+$/.test(id));
   if (numeric.length === 0) return [];
-  const data = await postMigros(post, CARDS_PATH, storeCardsBody(numeric), migrosHeaders(token, language));
+  const data = await postMigros(post, CARDS_PATH, storeCardsBody(numeric, new Date(), region), migrosHeaders(token, language));
   return Array.isArray(data) ? data : [];
 }
 
@@ -116,9 +136,11 @@ export interface CatalogProduct {
   versioning?: string;
   quantity?: string;
   price?: number;
+  promoPrice?: number;
   gtins?: string[];
   availability?: string;
   url?: string;
+  imageUrl?: string;
 }
 
 function str(v: unknown): string | undefined {
@@ -127,11 +149,29 @@ function str(v: unknown): string | undefined {
   return undefined;
 }
 
+/** Resolves a Migros Rokka image template URL to a concrete HTTPS URL. */
+export function resolveImageUrl(images: unknown): string | undefined {
+  if (!Array.isArray(images)) return undefined;
+  for (const item of images) {
+    const raw = str((item as { url?: unknown } | null)?.url);
+    if (!raw) continue;
+    const resolved = raw.replaceAll("{stack}", IMAGE_STACK);
+    return resolved.startsWith("//") ? `https:${resolved}` : resolved;
+  }
+  return undefined;
+}
+
 /** The few fields a catalogue copy needs, from one product card. */
 export function catalogProduct(uid: string, card: Record<string, unknown> | undefined): CatalogProduct {
   const out: CatalogProduct = { uid };
   if (!card) return out;
-  const offer = card.offer as { price?: { advertisedValue?: unknown }; quantity?: unknown } | undefined;
+  const offer = card.offer as
+    | {
+        price?: { advertisedValue?: unknown; effectiveValue?: unknown };
+        promotionPrice?: { advertisedValue?: unknown; effectiveValue?: unknown };
+        quantity?: unknown;
+      }
+    | undefined;
   const brand = card.brand ?? (card.productInformation as any)?.mainInformation?.brand?.name;
   const fields: Partial<CatalogProduct> = {
     migrosId: str(card.migrosId),
@@ -142,9 +182,12 @@ export function catalogProduct(uid: string, card: Record<string, unknown> | unde
     quantity: str(offer?.quantity),
     availability: str(card.productAvailability),
     url: str(card.productUrls),
+    imageUrl: resolveImageUrl(card.images),
   };
-  const price = offer?.price?.advertisedValue;
+  const price = offer?.price?.advertisedValue ?? offer?.price?.effectiveValue;
   if (typeof price === "number" && Number.isFinite(price)) fields.price = price;
+  const promoPrice = offer?.promotionPrice?.advertisedValue ?? offer?.promotionPrice?.effectiveValue;
+  if (typeof promoPrice === "number" && Number.isFinite(promoPrice)) fields.promoPrice = promoPrice;
   if (Array.isArray(card.gtins)) {
     const gtins = (card.gtins as unknown[]).map(str).filter((g): g is string => g !== undefined);
     if (gtins.length > 0) fields.gtins = gtins;

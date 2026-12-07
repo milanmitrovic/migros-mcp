@@ -1,7 +1,15 @@
 import { MigrosAPI } from "migros-api-wrapper";
 import { getOnlineCards, mergeSearchResults, searchOnline, type SearchResult } from "./online.js";
 import { fetchCategories } from "./categories.js";
-import { catalogProducts, checkCategoryId, fetchCategoryPage, getStoreCards, type CatalogProduct } from "./catalog.js";
+import {
+  catalogProducts,
+  checkCategoryId,
+  checkRegion,
+  DEFAULT_REGION,
+  fetchCategoryPage,
+  getStoreCards,
+  type CatalogProduct,
+} from "./catalog.js";
 import { stockByStore, storeChunks, type StoreStock } from "./stock.js";
 import {
   checkRecipeId,
@@ -152,12 +160,17 @@ export async function listCategoryProducts(
   categoryId: string,
   from: number,
   limit: number,
-  language: string
+  language: string,
+  region: string = DEFAULT_REGION
 ): Promise<{ total: number; products: CatalogProduct[] }> {
   const id = checkCategoryId(categoryId); // before any request, so a bad id costs nothing
+  const reg = checkRegion(region);
   return withToken(async (token) => {
-    const page = await fetchCategoryPage(id, { from, limit, language }, token);
-    const cards = page.uids.length > 0 ? await getStoreCards(page.uids, token, language).catch(() => [] as unknown[]) : [];
+    const page = await fetchCategoryPage(id, { from, limit, language, region: reg }, token);
+    const cards =
+      page.uids.length > 0
+        ? await getStoreCards(page.uids, token, language, undefined, reg).catch(() => [] as unknown[])
+        : [];
     return { total: page.total, products: catalogProducts(page.uids, cards) };
   });
 }
